@@ -9,7 +9,7 @@ module.exports = {
   // ---------- 進行 ----------
   rounds: 6,            // ラウンド数（子どもデータの人数以下にする）
   seats: 4,             // 席数。足りない分はCPUで埋まる
-  startDelaySec: 3,     // 「開始」を押してから最初の子が出るまで
+  readyCountdownSec: 10, // 全員が準備OKになってからスタートするまで
   bidSec: 15,           // 競りの制限時間
   extendWithinSec: 3,   // 残りがこの秒数以内のときに入札が入ると延長（タイマーが赤くなるのも同じ秒数）
   extendSec: 3,         // 1回の延長で足される秒数
@@ -22,25 +22,31 @@ module.exports = {
   bidSteps: [500, 1000, 3000], // 入札ボタンの刻み（小さい順）
 
   // ---------- 年齢区分と相場 ----------
+  // 画面には「1,000〜3,000円くらい」とだけ出る。
+  // 本当の相場は、毎ラウンドこの範囲からランダムに決まり、結果発表まで秘密
   ageGroups: {
-    preschool:  { label: '未就学', market: 1000 },
-    elementary: { label: '小学生', market: 3000 },
-    junior:     { label: '中学生', market: 5000 },
-    high:       { label: '高校生', market: 10000 },
+    preschool:  { label: '未就学', market: [500, 1500] },
+    elementary: { label: '小学生', market: [1000, 3000] },
+    junior:     { label: '中学生', market: [3000, 7000] },
+    high:       { label: '高校生', market: [7000, 13000] },
   },
+  marketStep: 500, // 本当の相場の刻み
 
-  // ---------- 性格補正 ----------
+  // ---------- 性格 ----------
+  // multiplier : なつき度の補正
+  // smileAt    : 表情の変わりやすさ。本当の相場の何倍で [少し笑顔, 笑顔] になるか（小さいほど笑いやすい）
+  //              母親が怒る顔になるのは性格に関係なく、下の scoldLine を超えたとき
   personalities: {
-    '素直':       { multiplier: 1.2 },
-    'ちゃっかり': { multiplier: 1.0 },
-    'クール':     { multiplier: 0.8 },
+    '素直':       { multiplier: 1.2, smileAt: [0.3, 0.8] },
+    'ちゃっかり': { multiplier: 1.0, smileAt: [0.7, 1.3] },
+    'クール':     { multiplier: 0.8, smileAt: [1.2, 1.8] },
   },
 
   // もらえるなつき度を競り中に見せるか（false にすると性格とヒントから読む遊びになる）
   showAffection: true,
 
   // ---------- 親に怒られるルール ----------
-  scoldLine: 2,            // 相場の何倍を超えたら怒られる可能性が出るか
+  scoldLine: 2,            // 本当の相場の何倍を超えたら怒られる可能性が出るか（母親の顔が変わる）
   scoldPenalty: 0.5,       // 怒られたときになつき度に掛かる倍率
   // 怒られる確率（0〜1）。over = 怒られラインを超えた金額。over が 0 以下なら必ず 0 になる
   scoldChance: ({ over, market }) => Math.min(0.9, 0.2 + 0.5 * (over / market)),
@@ -53,19 +59,20 @@ module.exports = {
 
   // ---------- 子どもデータ（毎回ランダムに rounds 人選ばれる） ----------
   // group は ageGroups のキー、personality は personalities のキー
+  // hair は髪型（short / spiky / bob / long / twin）、color は服の色
   // 目安：base が「相場÷1000」より大きいほど、お金を出す価値が高い
   children: [
-    { name: 'ひなた',   age: '4歳', group: 'preschool',  personality: '素直',       base: 4,  color: '#ffb84d', hint: 'ガチャガチャ、いっかいだけ…！' },
-    { name: 'こはる',   age: '5歳', group: 'preschool',  personality: 'ちゃっかり', base: 4,  color: '#ff8fab', hint: 'おさつは、まるいおかねよりつよいんだよね？' },
-    { name: 'しょうた', age: '小3', group: 'elementary', personality: '素直',       base: 7,  color: '#5cb85c', hint: 'カードのパックを箱で買うのが夢！' },
-    { name: 'りん',     age: '小5', group: 'elementary', personality: 'ちゃっかり', base: 8,  color: '#b07cd8', hint: '去年いくらくれたか、ぜんぶメモしてあるよ' },
-    { name: 'そら',     age: '小6', group: 'elementary', personality: 'クール',     base: 9,  color: '#4aa3df', hint: '別に…。新しいゲーム機とか、興味ないし（チラッ）' },
-    { name: 'めい',     age: '中1', group: 'junior',     personality: '素直',       base: 10, color: '#ff7f7f', hint: '部活のラケット、自分のがほしいんです！' },
-    { name: 'はると',   age: '中2', group: 'junior',     personality: 'クール',     base: 13, color: '#4d5d8a', hint: '…ワイヤレスイヤホン。黒いやつ' },
-    { name: 'あおい',   age: '中3', group: 'junior',     personality: 'ちゃっかり', base: 11, color: '#2fb5a5', hint: '受験生って、いろいろお金かかるんですよね〜' },
-    { name: 'ゆうと',   age: '高1', group: 'high',       personality: '素直',       base: 16, color: '#e2703a', hint: 'ギターを始めたいっす！ バイト代じゃ足りなくて' },
-    { name: 'さくら',   age: '高3', group: 'high',       personality: 'ちゃっかり', base: 20, color: '#e05c97', hint: '春から一人暮らしなんです。家電って高いですね…？' },
-    { name: 'れん',     age: '高3', group: 'high',       personality: 'クール',     base: 24, color: '#555555', hint: '免許。…取ったら、乗せてもいいけど' },
+    { name: 'ひなた',   age: '4歳', group: 'preschool',  personality: '素直',       base: 4,  color: '#ffb84d', hair: 'short', hint: 'ガチャガチャ、いっかいだけ…！' },
+    { name: 'こはる',   age: '5歳', group: 'preschool',  personality: 'ちゃっかり', base: 4,  color: '#ff8fab', hair: 'twin', hint: 'おさつは、まるいおかねよりつよいんだよね？' },
+    { name: 'しょうた', age: '小3', group: 'elementary', personality: '素直',       base: 7,  color: '#5cb85c', hair: 'spiky', hint: 'カードのパックを箱で買うのが夢！' },
+    { name: 'りん',     age: '小5', group: 'elementary', personality: 'ちゃっかり', base: 8,  color: '#b07cd8', hair: 'bob', hint: '去年いくらくれたか、ぜんぶメモしてあるよ' },
+    { name: 'そら',     age: '小6', group: 'elementary', personality: 'クール',     base: 9,  color: '#4aa3df', hair: 'short', hint: '別に…。新しいゲーム機とか、興味ないし（チラッ）' },
+    { name: 'めい',     age: '中1', group: 'junior',     personality: '素直',       base: 10, color: '#ff7f7f', hair: 'twin', hint: '部活のラケット、自分のがほしいんです！' },
+    { name: 'はると',   age: '中2', group: 'junior',     personality: 'クール',     base: 13, color: '#4d5d8a', hair: 'spiky', hint: '…ワイヤレスイヤホン。黒いやつ' },
+    { name: 'あおい',   age: '中3', group: 'junior',     personality: 'ちゃっかり', base: 11, color: '#2fb5a5', hair: 'bob', hint: '受験生って、いろいろお金かかるんですよね〜' },
+    { name: 'ゆうと',   age: '高1', group: 'high',       personality: '素直',       base: 16, color: '#e2703a', hair: 'spiky', hint: 'ギターを始めたいっす！ バイト代じゃ足りなくて' },
+    { name: 'さくら',   age: '高3', group: 'high',       personality: 'ちゃっかり', base: 20, color: '#e05c97', hair: 'long', hint: '春から一人暮らしなんです。家電って高いですね…？' },
+    { name: 'れん',     age: '高3', group: 'high',       personality: 'クール',     base: 24, color: '#555555', hair: 'short', hint: '免許。…取ったら、乗せてもいいけど' },
   ],
 
   // ---------- プレイヤーのキャラ（参加順に割り当て） ----------
@@ -87,7 +94,8 @@ module.exports = {
 
   cpuTickSec: 0.25, // CPUが入札するか考える間隔
 
-  // limit        : いくらまで付いていくか（相場の何倍か。ラウンドごとに [最小, 最大] からランダム）
+  // limit        : いくらまで付いていくか（CPUが予想した相場の何倍か。ラウンドごとに [最小, 最大] からランダム）
+  //                CPUも本当の相場は知らず、範囲の中で毎回あてずっぽうに予想する
   // budgetFactor : 1ラウンドに使ってよい上限 = 財布 ÷ 残りラウンド数 × この値（最終ラウンドは財布の全額まで）
   // startSec     : 子どもが出てから最初に動くまでの秒数
   // activeWithinSec : 残りがこの秒数以内になるまで待つ（大きい値なら待たない）

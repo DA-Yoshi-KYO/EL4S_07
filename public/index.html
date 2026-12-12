@@ -16,26 +16,22 @@
     <label>あなたの名前
       <input id="name" maxlength="8" placeholder="例：タロウ" autocomplete="off">
     </label>
-    <button id="create" class="primary">部屋を作る（ひとりでもOK）</button>
-    <div class="or">または</div>
-    <form id="joinForm" class="row">
-      <input id="code" aria-label="ルームコード" maxlength="4" placeholder="コード4文字" autocomplete="off" autocapitalize="characters">
-      <button>参加</button>
-    </form>
+    <button id="match" class="primary">マルチに参加</button>
     <p id="homeError" class="error" role="alert"></p>
+    <p class="note">参加すると、空いている部屋にランダムで入ります。ひとりのときは、親戚のCPUが相手をします。</p>
   </main>
 
   <!-- ロビー -->
   <main id="lobby" class="screen panel" hidden>
-    <p>ルームコード</p>
-    <div id="lobbyCode"></div>
-    <button id="copyLink">招待リンクをコピー</button>
+    <h2 id="lobbyTitle"></h2>
+    <div id="countdown"></div>
     <ul id="lobbyPlayers"></ul>
-    <button id="start" class="primary">開始</button>
-    <p id="lobbyNote"></p>
+    <button id="ready" class="primary"></button>
+    <button id="leave">部屋を出る</button>
     <ul class="howto">
       <li>子どもが出たら競り開始。一番高い額を出した人だけが払って、なつき度を獲得</li>
-      <li><b id="ruleScold"></b>を超えると、親に怒られてなつき度が減るかも</li>
+      <li>本当の相場は秘密。子どもの表情が手がかり（性格で変わりやすさが違う）</li>
+      <li>あげすぎると母親が怒り、なつき度が減るかも</li>
       <li>最終スコア＝なつき度の合計＋残金1,000円につき1点</li>
     </ul>
   </main>
@@ -50,11 +46,7 @@
     <div id="timer"><div id="timerFill"></div></div>
 
     <section id="stage">
-      <div id="kid">
-        <div id="kidFace">🧒</div>
-        <div id="kidBody"></div>
-        <div id="parent" aria-hidden="true">😠<span>💢</span></div>
-      </div>
+      <svg id="family" viewBox="0 0 190 215" role="img" data-mood="0"></svg>
       <div id="kidInfo">
         <h2 id="kidName"></h2>
         <div id="kidTags"></div>
@@ -65,12 +57,6 @@
     <section id="priceBox">
       <div id="price">0円</div>
       <div id="leader"></div>
-      <div id="gauge">
-        <div id="gaugeFill"></div>
-        <div id="lineMarket" class="line"><span></span></div>
-        <div id="lineScold" class="line"><span></span></div>
-      </div>
-      <div id="risk"></div>
     </section>
 
     <section id="players"></section>
@@ -84,11 +70,12 @@
     <ol id="ranking"></ol>
     <div id="awards"></div>
     <button id="again" class="primary">もう一度あそぶ</button>
-    <p id="finalNote"></p>
+    <button id="quit">トップに戻る</button>
   </main>
 
   <div id="toast" role="status"></div>
   <script src="/socket.io/socket.io.js"></script>
+  <script src="characters.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

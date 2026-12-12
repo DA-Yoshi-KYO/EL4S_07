@@ -63,36 +63,36 @@ function show(id) {
 }
 
 // ---------- トップ ----------
-$('code').value = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
 try { $('name').value = localStorage.getItem('name') || ''; } catch { /* 保存できない環境では毎回入力 */ }
 
-function enter(event, data) {
-  $('homeError').textContent = socket.connected ? '' : 'サーバーに接続中です…';
+let joining = false;
+function match() {
+  if (joining) return;
+  joining = true;
+  myId = null;
+  state = null;
+  $('homeError').textContent = '部屋を探しています…';
   try { localStorage.setItem('name', $('name').value); } catch { /* 同上 */ }
-  socket.emit(event, { name: $('name').value, ...data }, (res) => {
-    $('homeError').textContent = res.ok ? '' : res.message;
-    if (!res.ok) return;
+  socket.timeout(8000).emit('match', { name: $('name').value }, (err, res) => {
+    joining = false;
+    $('homeError').textContent = err ? 'サーバーにつながりません。もう一度お試しください' : res.ok ? '' : res.message;
+    if (err || !res.ok) return show('home');
     myId = res.playerId;
     render();
   });
 }
-$('create').onclick = () => enter('create', {});
-$('joinForm').onsubmit = (e) => {
-  e.preventDefault();
-  enter('join', { code: $('code').value });
-};
+function leave() {
+  socket.emit('leave');
+  myId = null;
+  state = null;
+  show('home');
+}
+$('match').onclick = match;
+$('again').onclick = match;
+$('leave').onclick = leave;
+$('quit').onclick = leave;
+$('ready').onclick = () => socket.emit('ready', { ready: !state.players.find((p) => p.id === myId).ready });
 
-$('start').onclick = () => socket.emit('start');
-$('again').onclick = () => socket.emit('again');
-$('copyLink').onclick = async () => {
-  const link = `${location.origin}/?room=${state.code}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    toast('コピーしました');
-  } catch {
-    prompt('このリンクを送ってください', link);
-  }
-};
 $('mute').onclick = () => {
   muted = !muted;
   $('mute').textContent = muted ? '🔇' : '🔊';
@@ -149,54 +149,52 @@ function render() {
 
 function renderLobby() {
   show('lobby');
-  $('lobbyCode').textContent = state.code;
-  const rows = state.players.map((p) => el('li', '', `${p.emoji} ${p.name}${p.id === state.hostId ? '（ホスト）' : ''}${p.id === myId ? ' ← あなた' : ''}`));
-  while (rows.length < state.rules.seats) rows.push(el('li', 'empty', '空席（CPUの親戚が座ります）'));
+  lastPhaseKey = 'lobby';
+  const me = state.players.find((p) => p.id === myId);
+  const waiting = state.players.filter((p) => !p.ready).length;
+  $('lobbyTitle').textContent = state.counting ? 'まもなくスタート！' : `準備OK待ち（あと${waiting}人）`;
+  $('countdown').hidden = !state.counting;
+  const rows = state.players.map((p) => {
+    const li = el('li', p.ready ? 'ready' : '');
+    li.append(el('span', '', `${p.emoji} ${p.name}${p.id === myId ? '（あなた）' : ''}`), el('b', '', p.ready ? '準備OK！' : '準備中…'));
+    return li;
+  });
+  while (rows.length < state.rules.seats) rows.push(el('li', 'empty', '募集中（いなければCPUが入ります）'));
   $('lobbyPlayers').replaceChildren(...rows);
-  const host = state.hostId === myId;
-  $('start').hidden = !host;
-  $('lobbyNote').textContent = host ? '' : 'ホストが開始するのを待っています…';
-  $('ruleScold').textContent = `相場の${state.rules.scoldLine}倍`;
+  $('ready').textContent = me.ready ? '準備OKを取り消す' : '準備OK！';
+  $('ready').classList.toggle('on', me.ready);
 }
 
 function renderGame() {
   show('game');
-  const { child, phase, price, rules } = state;
-  const ready = phase === 'ready';
+  const { child, phase, price } = state;
   const key = `${phase}${state.round}`;
   const changed = key !== lastPhaseKey;
   lastPhaseKey = key;
 
-  $('roundLabel').textContent = ready ? 'まもなく開始' : `第${state.round}回 / 全${state.rounds}回`;
-  $('stage').style.visibility = ready ? 'hidden' : '';
+  $('roundLabel').textContent = `第${state.round}回 / 全${state.rounds}回`;
 
-  if (child) {
-    const over = price > child.market;
-    const danger = price > child.market * rules.scoldLine;
-    $('kidFace').textContent = danger ? '😳' : over ? '🤩' : '😶';
-    $('kid').classList.toggle('happy', over && !danger);
-    $('parent').classList.toggle('show', danger);
-    $('kidBody').style.background = child.color;
-    $('kidName').textContent = `${child.name}（${child.age}）`;
-    const tags = [child.personality, `${child.group}の相場 ${yen(child.market)}`];
-    if (child.affection !== null) tags.push(`なつき度 ♥${child.affection}`);
-    $('kidTags').replaceChildren(...tags.map((t) => el('span', '', t)));
-    $('kidHint').textContent = `「${child.hint}」`;
-
-    const scoldAt = child.market * rules.scoldLine;
-    const max = Math.max(scoldAt * 1.5, price * 1.05);
-    $('gaugeFill').style.width = `${(price / max) * 100}%`;
-    $('gaugeFill').className = danger ? 'danger' : over ? 'over' : '';
-    $('lineMarket').style.left = `${(child.market / max) * 100}%`;
-    $('lineScold').style.left = `${(scoldAt / max) * 100}%`;
-    $('lineMarket').firstChild.textContent = '相場';
-    $('lineScold').firstChild.textContent = `相場×${rules.scoldLine}`;
+  const family = $('family');
+  if (family.dataset.child !== child.name) {
+    family.dataset.child = child.name;
+    drawFamily(family, child);
   }
+  if (family.dataset.mood !== String(child.mood)) {
+    family.dataset.mood = child.mood;
+    if (child.mood > 0) replay(family, 'react');
+  }
+  const MOODS = ['いまいちな顔', '少し笑顔', '笑顔', '困り顔。母親が怒っている'];
+  family.setAttribute('aria-label', `${child.name}：${MOODS[child.mood]}`);
+  $('kidName').textContent = `${child.name}（${child.age}）`;
+  const [low, high] = child.marketRange;
+  const tags = [child.personality, `相場 ${low.toLocaleString('ja-JP')}〜${yen(high)}`];
+  if (child.affection !== null) tags.push(`なつき度 ♥${child.affection}`);
+  $('kidTags').replaceChildren(...tags.map((t) => el('span', '', t)));
+  $('kidHint').textContent = `「${child.hint}」`;
 
   const leader = state.players.find((p) => p.id === state.leaderId);
   $('price').textContent = yen(price);
-  $('leader').textContent = ready ? '正月、実家の居間にて…' : leader ? `${leader.emoji} ${leader.name}${leader.id === myId ? '（あなた）' : ''}が最高額！` : 'まだ誰も出していません';
-  $('risk').textContent = state.scoldChance > 0 ? `👀 親に怒られる確率 ${Math.round(state.scoldChance * 100)}%` : '';
+  $('leader').textContent = leader ? `${leader.emoji} ${leader.name}${leader.id === myId ? '（あなた）' : ''}が最高額！` : 'まだ誰も出していません';
 
   renderPlayers();
   renderButtons();
@@ -268,6 +266,7 @@ function renderResult() {
     el('div', 'title', r.scolded ? '「多すぎます！」' : `${r.childName}がなついた！`),
     el('div', '', `${winner.emoji} ${r.winnerName}${mine ? '（あなた）' : ''}が ${yen(r.price)} で落札`),
     el('div', 'title', `♥ +${r.gained}${r.scolded ? '（減らされた…）' : ''}`),
+    el('div', '', `本当の相場は ${yen(r.market)} でした`),
   );
   beep(r.scolded ? [300, 220, 150] : [523, 659, 784, 1047], r.scolded ? 'sawtooth' : 'triangle', 0.13);
 }
@@ -293,9 +292,6 @@ function renderFinal() {
     award('🥰 一番なついた子', mostAttached ? `${mostAttached.childName} → ${mostAttached.winnerName}（♥${mostAttached.gained}）` : 'なし'),
     award('💸 一番高くついた子', mostExpensive ? `${mostExpensive.childName}（${mostExpensive.winnerName}が${yen(mostExpensive.price)}）` : 'なし'),
   );
-  const host = state.hostId === myId;
-  $('again').hidden = !host;
-  $('finalNote').textContent = host ? '' : 'ホストが「もう一度」を押すと、ロビーに戻ります';
 }
 
 // 残り時間バー
@@ -305,8 +301,9 @@ function tick() {
     const bidding = state.phase === 'bidding';
     $('timerFill').style.transform = `scaleX(${bidding ? Math.min(1, left / state.rules.bidSec) : 0})`;
     $('timer').classList.toggle('warn', bidding && left <= state.rules.warnSec);
-    $('timeLabel').textContent = bidding || state.phase === 'ready' ? `残り ${Math.ceil(left)}秒` : '';
+    $('timeLabel').textContent = bidding ? `残り ${Math.ceil(left)}秒` : '';
   }
+  if (state && state.counting) $('countdown').textContent = Math.ceil(Math.max(0, localEnd - performance.now()) / 1000);
   requestAnimationFrame(tick);
 }
 tick();

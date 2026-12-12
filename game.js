@@ -19,9 +19,8 @@ class Game {
   constructor(code, emit) {
     this.code = code;
     this.emit = emit;
-    this.phase = 'lobby'; // lobby → ready → bidding ⇄ result → finished
+    this.phase = 'lobby'; // lobby → bidding ⇄ result → finished
     this.players = [];
-    this.hostId = null;
     this.nextId = 1;
     this.timer = null;
     this.cpuTimer = null;
@@ -31,6 +30,8 @@ class Game {
   resetGame() {
     this.children = [];
     this.roundIndex = -1;
+    this.market = 0;       // このラウンドの本当の相場（結果発表まで画面には送らない）
+    this.counting = false; // 全員準備OKのカウントダウン中か
     this.price = 0;
     this.leaderId = null;
     this.startAt = 0;
@@ -52,8 +53,12 @@ class Game {
     return this.children[this.roundIndex] || null;
   }
 
-  get market() {
+  get marketRange() {
     return config.ageGroups[this.child.group].market;
+  }
+
+  get canJoin() {
+    return this.phase === 'lobby' && this.players.length < config.seats;
   }
 
   player(id) {
@@ -64,7 +69,7 @@ class Game {
   addPlayer(data) {
     let name = data.name;
     for (let n = 2; this.players.some((p) => p.name === name); n++) name = `${data.name}${n}`;
-    const player = { id: this.nextId++, isCpu: false, cpuType: null, money: config.startMoney, affection: 0, lastBidAt: 0, limit: 0, ...data, name };
+    const player = { id: this.nextId++, isCpu: false, cpuType: null, ready: false, money: config.startMoney, affection: 0, lastBidAt: 0, limit: 0, ...data, name };
     this.players.push(player);
     return player;
   }
@@ -73,7 +78,7 @@ class Game {
     const used = this.players.map((p) => p.emoji);
     const character = config.characters.find((c) => !used.includes(c.emoji)) || config.characters[0];
     const player = this.addPlayer({ name, emoji: character.emoji, line: character.line });
-    if (!this.hostId) this.hostId = player.id;
+    this.updateCountdown();
     this.sync();
     return player;
   }
@@ -83,6 +88,7 @@ class Game {
     if (!player) return;
     if (this.phase === 'lobby' || this.phase === 'finished') {
       this.players = this.players.filter((p) => p !== player);
+      if (this.phase === 'lobby') this.updateCountdown();
     } else {
       // 対戦中はCPUが引き継ぐ
       player.isCpu = true;
@@ -91,8 +97,24 @@ class Game {
       this.log(`${player.name} が切断 → CPU（${config.cpuTypes[player.cpuType].label}）に交代`);
       this.emit('notice', `${player.name}さんが席を外したので、CPUが代わりに参加します`);
     }
-    if (this.hostId === id) this.hostId = this.humans.length ? this.humans[0].id : null;
     this.sync();
+  }
+
+  setReady(id, ready) {
+    const player = this.player(id);
+    if (!player || this.phase !== 'lobby') return;
+    player.ready = ready;
+    this.updateCountdown();
+    this.sync();
+  }
+
+  // 全員が準備OKならカウントダウン開始。誰かが取り消すか、新しい人が来たら中止
+  updateCountdown() {
+    const allReady = this.players.length > 0 && this.players.every((p) => p.ready);
+    if (allReady === this.counting) return;
+    this.counting = allReady;
+    if (allReady) this.after(config.readyCountdownSec, () => this.start());
+    else clearTimeout(this.timer);
   }
 
   destroy() {
@@ -110,7 +132,6 @@ class Game {
   start() {
     if (this.phase !== 'lobby') return;
     this.resetGame();
-    for (const p of this.players) Object.assign(p, { money: config.startMoney, affection: 0, lastBidAt: 0 });
 
     let relatives = [];
     while (this.players.length < config.seats) {
@@ -120,17 +141,7 @@ class Game {
     }
     this.children = shuffle(config.children).slice(0, config.rounds);
     this.log(`ゲーム開始: ${this.players.map((p) => this.describe(p)).join(' / ')}`);
-    this.phase = 'ready';
-    this.after(config.startDelaySec, () => this.startRound());
-    this.sync();
-  }
-
-  backToLobby() {
-    if (this.phase !== 'finished') return;
-    this.players = this.humans;
-    this.resetGame();
-    this.phase = 'lobby';
-    this.sync();
+    this.startRound();
   }
 
   startRound() {
@@ -139,6 +150,8 @@ class Game {
     this.price = 0;
     this.leaderId = null;
     this.result = null;
+    const [low, high] = this.marketRange;
+    this.market = low + Math.floor(Math.random() * ((high - low) / config.marketStep + 1)) * config.marketStep;
     this.startAt = Date.now();
     for (const p of this.players) if (p.isCpu) this.planCpu(p);
     this.after(config.bidSec, () => this.finishRound());
@@ -148,7 +161,7 @@ class Game {
   }
 
   planCpu(player) {
-    player.limit = cpu.planLimit(player, this.market, this.children.length - this.roundIndex);
+    player.limit = cpu.planLimit(player, this.marketRange, this.children.length - this.roundIndex);
   }
 
   tickCpu() {
@@ -200,6 +213,15 @@ class Game {
     return Math.min(1, Math.max(0, config.scoldChance({ over, price, market: this.market })));
   }
 
+  // 表情の段階。0:いまいち 1:少し笑顔 2:笑顔 3:笑顔＋母親が怒る
+  mood() {
+    const [smallSmile, smile] = config.personalities[this.child.personality].smileAt;
+    const ratio = this.price / this.market;
+    const face = !this.price || ratio < smallSmile ? 0 : ratio < smile ? 1 : 2;
+    if (this.result) return this.result.scolded ? 3 : face; // 結果発表では、怒られなければ母親は落ち着く
+    return ratio > config.scoldLine ? 3 : face;
+  }
+
   fullAffection() {
     const { base, personality } = this.child;
     return round1(config.affection({ base, multiplier: config.personalities[personality].multiplier }));
@@ -216,7 +238,7 @@ class Game {
       winner.money -= this.price;
       winner.affection = round1(winner.affection + gained);
     }
-    this.result = { childName: child.name, winnerId: this.leaderId, winnerName: winner && winner.name, price: this.price, scolded, gained };
+    this.result = { childName: child.name, winnerId: this.leaderId, winnerName: winner && winner.name, price: this.price, market: this.market, scolded, gained };
     this.history.push(this.result);
 
     const head = `R${this.roundIndex + 1}/${this.children.length} ${child.name}(${child.age}・${child.personality}) 相場${yen(this.market)}`;
@@ -258,28 +280,28 @@ class Game {
     return {
       code: this.code,
       phase: this.phase,
-      hostId: this.hostId,
+      counting: this.counting,
       round: this.roundIndex + 1,
       rounds: this.phase === 'lobby' ? config.rounds : this.children.length,
       remainingMs: Math.max(0, this.endAt - Date.now()),
       price: this.price,
       leaderId: this.leaderId,
-      scoldChance: c ? this.scoldChance(this.price) : 0,
       child: c && {
-        name: c.name, age: c.age, personality: c.personality, hint: c.hint, color: c.color,
-        group: config.ageGroups[c.group].label,
-        market: this.market,
+        name: c.name, age: c.age, personality: c.personality, hint: c.hint, color: c.color, hair: c.hair,
+        group: c.group, groupLabel: config.ageGroups[c.group].label,
+        marketRange: this.marketRange, // 本当の相場は送らない
+        mood: this.mood(),
         affection: config.showAffection ? this.fullAffection() : null,
       },
       players: this.players.map((p) => ({
-        id: p.id, name: p.name, emoji: p.emoji, money: p.money, affection: p.affection,
+        id: p.id, name: p.name, emoji: p.emoji, money: p.money, affection: p.affection, ready: p.ready,
         isCpu: p.isCpu, cpuLabel: p.isCpu ? config.cpuTypes[p.cpuType].label : null,
       })),
       result: this.result,
       final: this.final,
       rules: {
         seats: config.seats, bidSec: config.bidSec, bidSteps: config.bidSteps, startMoney: config.startMoney,
-        warnSec: config.extendWithinSec, scoldLine: config.scoldLine, cooldownSec: config.bidCooldownSec,
+        warnSec: config.extendWithinSec, cooldownSec: config.bidCooldownSec,
       },
     };
   }

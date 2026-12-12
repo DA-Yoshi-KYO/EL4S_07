@@ -2,10 +2,12 @@
 const config = require('./config');
 
 // ラウンド開始時に「今回はいくらまで付いていくか」を決める
-function planLimit(player, market, roundsLeft) {
+// CPUも本当の相場は知らないので、公開されている範囲から予想する
+function planLimit(player, [low, high], roundsLeft) {
   const type = config.cpuTypes[player.cpuType];
+  const guess = low + Math.random() * (high - low);
   const [min, max] = type.limit;
-  const appetite = market * (min + Math.random() * (max - min));
+  const appetite = guess * (min + Math.random() * (max - min));
   const budget = roundsLeft <= 1 ? player.money : (player.money / roundsLeft) * type.budgetFactor;
   return Math.min(appetite, budget, player.money);
 }

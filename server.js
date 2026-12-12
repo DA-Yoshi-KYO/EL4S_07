@@ -17,7 +17,7 @@ const server = http.createServer(app);
 const io = new Server(server, { pingInterval: 8000, pingTimeout: 8000, maxHttpBufferSize: 10000 });
 
 const MAX_ROOMS = 300;
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // 数字の1・0と紛らわしい I・O は使わない
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // 部屋の識別用（ログに出る）
 const rooms = new Map();
 
 function newCode() {
@@ -40,51 +40,48 @@ io.on('connection', (socket) => {
     handler(data && typeof data === 'object' ? data : {}, reply);
   });
 
-  function enter(target, name, reply) {
-    game = target;
-    socket.join(game.code);
-    playerId = game.addHuman(cleanName(name)).id;
-    reply({ ok: true, code: game.code, playerId });
+  // いまの部屋から抜ける。対戦中ならCPUが引き継ぐ
+  function leave() {
+    if (!game) return;
+    const left = game;
+    game = null;
+    socket.leave(left.code);
+    left.removeHuman(playerId);
+    if (!left.humans.length) {
+      left.destroy();
+      rooms.delete(left.code);
+    }
   }
 
-  on('create', (data, reply) => {
-    if (game) return reply({ ok: false, message: 'すでに部屋に入っています' });
-    if (rooms.size >= MAX_ROOMS) return reply({ ok: false, message: '部屋がいっぱいです。少し待ってください' });
-    const code = newCode();
-    const created = new Game(code, (event, payload) => io.to(code).emit(event, payload));
-    rooms.set(code, created);
-    enter(created, data.name, reply);
+  // 空きのある部屋からランダムに選んで入る。なければ新しい部屋を作る
+  on('match', (data, reply) => {
+    if (game && game.phase !== 'finished') return reply({ ok: false, message: 'すでに部屋に入っています' });
+    leave();
+    const open = [...rooms.values()].filter((room) => room.canJoin);
+    let target = open[Math.floor(Math.random() * open.length)];
+    if (!target) {
+      if (rooms.size >= MAX_ROOMS) return reply({ ok: false, message: '混み合っています。少し待ってください' });
+      const code = newCode();
+      target = new Game(code, (event, payload) => io.to(code).emit(event, payload));
+      rooms.set(code, target);
+    }
+    game = target;
+    socket.join(game.code);
+    playerId = game.addHuman(cleanName(data.name)).id;
+    reply({ ok: true, playerId });
   });
 
-  on('join', (data, reply) => {
-    if (game) return reply({ ok: false, message: 'すでに部屋に入っています' });
-    const target = rooms.get(String(data.code ?? '').trim().toUpperCase());
-    if (!target) return reply({ ok: false, message: 'その部屋は見つかりません' });
-    if (target.phase !== 'lobby') return reply({ ok: false, message: 'その部屋はゲーム中です' });
-    if (target.players.length >= config.seats) return reply({ ok: false, message: 'その部屋は満員です' });
-    enter(target, data.name, reply);
+  on('ready', (data) => {
+    if (game) game.setReady(playerId, data.ready === true);
   });
 
-  on('start', () => {
-    if (game && game.hostId === playerId) game.start();
-  });
-
-  on('again', () => {
-    if (game && game.hostId === playerId) game.backToLobby();
-  });
+  on('leave', leave);
 
   on('bid', (data, reply) => {
     if (game) reply(game.bid(playerId, data.step, data.seenPrice));
   });
 
-  socket.on('disconnect', () => {
-    if (!game) return;
-    game.removeHuman(playerId);
-    if (!game.humans.length) {
-      game.destroy();
-      rooms.delete(game.code);
-    }
-  });
+  socket.on('disconnect', leave);
 });
 
 const port = process.env.PORT || 3000;
