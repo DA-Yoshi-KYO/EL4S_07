@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: OtoshidamaAuction
+    runtime: node
+    plan: free
+    region: singapore # 日本から一番近いリージョン（競りの遅延を減らすため）
+    buildCommand: npm install
+    startCommand: npm start

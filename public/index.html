@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b3262b">
+  <title>お年玉オークション</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧧</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- トップ -->
+  <main id="home" class="screen panel">
+    <h1>🧧 お年玉<br>オークション</h1>
+    <p>親戚より高いお年玉で、甥っ子・姪っ子のハートをつかめ！<br>ただし、あげすぎると親に怒られます。</p>
+    <label>あなたの名前
+      <input id="name" maxlength="8" placeholder="例：タロウ" autocomplete="off">
+    </label>
+    <button id="create" class="primary">部屋を作る（ひとりでもOK）</button>
+    <div class="or">または</div>
+    <form id="joinForm" class="row">
+      <input id="code" aria-label="ルームコード" maxlength="4" placeholder="コード4文字" autocomplete="off" autocapitalize="characters">
+      <button>参加</button>
+    </form>
+    <p id="homeError" class="error" role="alert"></p>
+  </main>
+
+  <!-- ロビー -->
+  <main id="lobby" class="screen panel" hidden>
+    <p>ルームコード</p>
+    <div id="lobbyCode"></div>
+    <button id="copyLink">招待リンクをコピー</button>
+    <ul id="lobbyPlayers"></ul>
+    <button id="start" class="primary">開始</button>
+    <p id="lobbyNote"></p>
+    <ul class="howto">
+      <li>子どもが出たら競り開始。一番高い額を出した人だけが払って、なつき度を獲得</li>
+      <li><b id="ruleScold"></b>を超えると、親に怒られてなつき度が減るかも</li>
+      <li>最終スコア＝なつき度の合計＋残金1,000円につき1点</li>
+    </ul>
+  </main>
+
+  <!-- ゲーム -->
+  <main id="game" class="screen" hidden>
+    <header>
+      <span id="roundLabel"></span>
+      <span id="timeLabel"></span>
+      <button id="mute" aria-label="効果音の切り替え">🔊</button>
+    </header>
+    <div id="timer"><div id="timerFill"></div></div>
+
+    <section id="stage">
+      <div id="kid">
+        <div id="kidFace">🧒</div>
+        <div id="kidBody"></div>
+        <div id="parent" aria-hidden="true">😠<span>💢</span></div>
+      </div>
+      <div id="kidInfo">
+        <h2 id="kidName"></h2>
+        <div id="kidTags"></div>
+        <p id="kidHint"></p>
+      </div>
+    </section>
+
+    <section id="priceBox">
+      <div id="price">0円</div>
+      <div id="leader"></div>
+      <div id="gauge">
+        <div id="gaugeFill"></div>
+        <div id="lineMarket" class="line"><span></span></div>
+        <div id="lineScold" class="line"><span></span></div>
+      </div>
+      <div id="risk"></div>
+    </section>
+
+    <section id="players"></section>
+    <section id="bidButtons"></section>
+    <div id="resultCard" hidden></div>
+  </main>
+
+  <!-- 最終結果 -->
+  <main id="final" class="screen panel" hidden>
+    <h1>🎍 結果発表</h1>
+    <ol id="ranking"></ol>
+    <div id="awards"></div>
+    <button id="again" class="primary">もう一度あそぶ</button>
+    <p id="finalNote"></p>
+  </main>
+
+  <div id="toast" role="status"></div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
