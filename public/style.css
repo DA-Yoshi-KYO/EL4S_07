@@ -42,25 +42,22 @@ h1, h2, p, ul, ol { margin: 0; padding: 0; }
 #family.react { animation: react .4s; transform-origin: 50% 100%; }
 /* 表情：data-mood に合うパーツだけを表示する */
 .m { display: none; }
-[data-mood="0"] .m0, [data-mood="1"] .m1, [data-mood="2"] .m2, [data-mood="3"] .m3, [data-mood="4"] .m4 { display: inline; }
+[data-mood="0"] .m0, [data-mood="1"] .m1, [data-mood="2"] .m2, [data-mood="3"] .m3,
+[data-mother="smile"] .smile, [data-mother="glare"] .glare, [data-mother="shadow"] .shadow, [data-mother="angry"] .angry { display: inline; }
 [data-mood="2"] .kid-body { animation: hop .4s infinite alternate; }
-[data-mood="3"] .kid-body, [data-mood="4"] .kid-body { animation: shake .09s infinite alternate; }
-[data-mood="4"] .mom-body { animation: rage .12s infinite alternate; }
-[data-mood="4"] .mom-face { fill: #ff8a74; }
-/* 怒りそうなときの黒い影。危険なほど濃くなる */
-.shadow { opacity: .55; transition: opacity .3s; }
-[data-tension="2"] .shadow { opacity: .8; }
-[data-tension="3"] .shadow { opacity: 1; }
-[data-mood="3"] .mom-body { animation: loom 1.2s infinite alternate ease-in-out; }
+[data-mood="3"] .kid-body { animation: shake .09s infinite alternate; }
+[data-mother="angry"] .mom-body { animation: rage .12s infinite alternate; }
+[data-mother="angry"] .mom-face { fill: #ff8a74; }
+[data-mother="shadow"] .mom-body { animation: loom 1.2s infinite alternate ease-in-out; }
 #family.enter { animation: enter .6s; }
-#motherSay { position: absolute; z-index: 2; right: 10px; bottom: 14px; max-width: 46%; background: #17101c; color: #fff; font-weight: 700; padding: 8px 12px; border-radius: 12px; animation: shake .1s infinite alternate; }
-#motherSay::before { content: ""; position: absolute; left: -9px; top: 10px; border: 6px solid transparent; border-right-color: #17101c; border-left: 0; border-right-width: 10px; }
+#motherSay { position: absolute; z-index: 2; right: 10px; bottom: 14px; max-width: 46%; background: #fff; color: var(--ink); font-weight: 700; padding: 8px 12px; border-radius: 12px; }
+#game[data-mother="shadow"] #motherSay { background: #17101c; color: #fff; animation: shake .1s infinite alternate; }
+#game[data-mother="shadow"] #motherSay::before { border-right-color: #17101c; }
+#motherSay::before { content: ""; position: absolute; left: -9px; top: 10px; border: 6px solid transparent; border-right-color: #fff; border-left: 0; border-right-width: 10px; }
 #bigCount { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; font-size: 170px; font-weight: 800; color: #e02020; -webkit-text-stroke: 4px #fff; opacity: 0; pointer-events: none; }
 #bigCount.show { animation: count .9s; }
 #gloom { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .4s; box-shadow: inset 0 0 90px 30px #120818; }
-#game[data-tension="1"] #gloom { opacity: .45; }
-#game[data-tension="2"] #gloom { opacity: .7; }
-#game[data-tension="3"] #gloom { opacity: 1; animation: pulse .5s infinite alternate; }
+#game[data-mother="shadow"] #gloom { opacity: 1; animation: pulse .5s infinite alternate; }
 #game.quake { animation: quake .45s; }
 #extend { position: absolute; z-index: 6; top: 58px; left: 50%; translate: -50% 0; background: #ffd34d; color: #7a1014; font-size: 26px; font-weight: 800; padding: 2px 20px; border-radius: 20px; opacity: 0; pointer-events: none; }
 #extend.show { animation: bubble .9s; }
@@ -106,6 +103,8 @@ h1, h2, p, ul, ol { margin: 0; padding: 0; }
 #resultCard .big { font-size: 44px; line-height: 1.2; }
 #resultCard .title { font-size: 22px; font-weight: 800; }
 .stamp { position: absolute; right: 12px; top: 10px; rotate: 12deg; border: 4px solid #c9252b; color: #c9252b; font-size: 22px; font-weight: 800; padding: 2px 8px; border-radius: 8px; animation: stamp .35s .25s both; }
+#resultCard .deal { border-radius: 12px; padding: 6px 8px; margin-top: 6px; background: #fff; }
+#resultCard .deal b { display: block; font-size: 18px; }
 #resultCard.scolded { border-color: #e02020; }
 #resultCard.scolded .title { color: #b01818; }
 

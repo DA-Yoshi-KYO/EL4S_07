@@ -1,5 +1,5 @@
-// 子どもと母親のモデル（SVG）。表情は <svg data-mood="0〜4"> を変えるだけで切り替わる
-// 0:いまいち 1:少し笑顔 2:笑顔 3:母親が怒りそう 4:母親が怒った（切り替えのCSSは style.css の「表情」）
+// 子どもと母親のモデル（SVG）。表情は <svg data-mood="0〜3" data-mother="smile / glare / shadow / angry"> を変えるだけで切り替わる
+// data-mood は子どもの表情。0:いまいち 1:少し笑顔 2:笑顔 3:おびえる（切り替えのCSSは style.css の「表情」）
 // どのモデルも足元の中央を (0,0) として描いている
 const SKIN = '#ffdcc0';
 const INK = '#3b2a25';
@@ -42,7 +42,7 @@ function kidModel({ color, hair, group }) {
       ${line('M-21-135Q-14-145-7-135M7-135Q14-145 21-135', 3.5)}
       <path d="M-13-127H13Q12-109 0-109Q-12-109-13-127Z" fill="#a8322f"/><path d="M-7-113Q0-118 7-113Q0-107-7-113Z" fill="#ff9b94"/>
     </g>
-    <g class="m m3 m4">
+    <g class="m m3">
       <path d="M-33-150Q-30-177 0-177Q30-177 33-150Z" fill="#5b7fc4" opacity=".45"/>
       ${line('M-20-166V-152M-12-168V-154M-4-169V-155M4-169V-155M12-168V-154M20-166V-152', 2, '#3d5a99')}
       <circle cx="-14" cy="-137" r="8" fill="#fff" stroke="${INK}" stroke-width="2"/><circle cx="14" cy="-137" r="8" fill="#fff" stroke="${INK}" stroke-width="2"/>
@@ -63,21 +63,31 @@ function motherModel() {
     <ellipse cx="-11" cy="-4" rx="11" ry="5" fill="#8a3b3b"/><ellipse cx="11" cy="-4" rx="11" ry="5" fill="#8a3b3b"/>
     <path d="M-21-104Q0-112 21-104L31-26Q0-18-31-26Z" fill="${top}"/>
     <path d="M-13-96H13L21-30Q0-24-21-30Z" fill="#fff6e6"/><path d="M-9-62H9V-48Q0-43-9-48Z" fill="#f3d9b5"/>
-    <g class="m m0 m1 m2 m3">${line('M-22-95L-29-70L-8-66M22-95L29-70L8-66', 12, top)}<circle cx="-4" cy="-66" r="7" fill="${SKIN}"/><circle cx="4" cy="-66" r="7" fill="${SKIN}"/></g>
-    <g class="m m4">${line('M-22-95L-42-76L-25-58M22-95L42-76L25-58', 12, top)}<circle cx="-23" cy="-57" r="7" fill="${SKIN}"/><circle cx="23" cy="-57" r="7" fill="${SKIN}"/></g>
+    <g class="m smile glare shadow">${line('M-22-95L-29-70L-8-66M22-95L29-70L8-66', 12, top)}<circle cx="-4" cy="-66" r="7" fill="${SKIN}"/><circle cx="4" cy="-66" r="7" fill="${SKIN}"/></g>
+    <g class="m angry">${line('M-22-95L-42-76L-25-58M22-95L42-76L25-58', 12, top)}<circle cx="-23" cy="-57" r="7" fill="${SKIN}"/><circle cx="23" cy="-57" r="7" fill="${SKIN}"/></g>
     <circle class="mom-face" cy="-139" r="34" fill="${SKIN}"/>
     <path d="M-35-134Q-34-177 0-177Q34-177 35-134Q28-152 8-166Q-16-148-35-134Z" fill="#6b3f2a"/>
-    <g class="m m0 m1 m2">
-      <ellipse cx="-14" cy="-137" rx="3.5" ry="5" fill="${INK}"/><ellipse cx="14" cy="-137" rx="3.5" ry="5" fill="${INK}"/>
-      ${line('M-20-148Q-14-151-8-148M20-148Q14-151 8-148', 2.5)}${line('M-7-122Q0-117 7-122', 3, '#b5403c')}
+    <g class="m smile">
+      <ellipse cx="-21" cy="-127" rx="6" ry="4" fill="#ffb3a6"/><ellipse cx="21" cy="-127" rx="6" ry="4" fill="#ffb3a6"/>
+      <ellipse cx="-14" cy="-137" rx="4.5" ry="6" fill="${INK}"/><ellipse cx="14" cy="-137" rx="4.5" ry="6" fill="${INK}"/>
+      <circle cx="-12.5" cy="-139.5" r="2" fill="#fff"/><circle cx="15.5" cy="-139.5" r="2" fill="#fff"/>
+      ${line('M-21-149Q-14-154-8-150M21-149Q14-154 8-150', 2.5)}
+      <path d="M-10-125H10Q8-113 0-113Q-8-113-10-125Z" fill="#b5403c"/>
     </g>
-    <g class="m m3">
+    <g class="m glare">
+      ${line('M-22-147L-7-145M22-147L7-145', 3.5)}
+      <path d="M-22-141H-6Q-7-131-14-131Q-21-131-22-141ZM6-141H22Q21-131 14-131Q7-131 6-141Z" fill="#fff" stroke="${INK}" stroke-width="1.5"/>
+      <circle cx="-16" cy="-137" r="4" fill="${INK}"/><circle cx="12" cy="-137" r="4" fill="${INK}"/>
+      <circle cx="-15" cy="-138.5" r="1.4" fill="#fff"/><circle cx="13" cy="-138.5" r="1.4" fill="#fff"/>
+      ${line('M-23-141H-5M5-141H23', 3)}${line('M-7-118H7', 3, '#8a4a40')}
+    </g>
+    <g class="m shadow">
       ${line('M-10-118H10', 3)}
-      <path class="shadow" d="M-35-130Q-35-177 0-177Q35-177 35-130Q0-118-35-130Z" fill="url(#gloomFace)"/>
-      <g class="shadow">${line('M-26-158V-136M-18-164V-134M-9-167V-132M0-168V-131M9-167V-132M18-164V-134M26-158V-136', 2, '#000')}</g>
+      <path d="M-35-130Q-35-177 0-177Q35-177 35-130Q0-118-35-130Z" fill="url(#gloomFace)"/>
+      <g>${line('M-26-158V-136M-18-164V-134M-9-167V-132M0-168V-131M9-167V-132M18-164V-134M26-158V-136', 2, '#000')}</g>
       <ellipse cx="-14" cy="-137" rx="5" ry="2.5" fill="#fff"/><ellipse cx="14" cy="-137" rx="5" ry="2.5" fill="#fff"/>
     </g>
-    <g class="m m4">
+    <g class="m angry">
       ${line('M-24-152L-6-143M24-152L6-143', 5)}
       <path d="M-22-141L-7-136Q-12-130-19-133ZM22-141L7-136Q12-130 19-133Z" fill="${INK}"/>
       <path d="M-12-114Q0-131 12-114Z" fill="#a8322f"/>

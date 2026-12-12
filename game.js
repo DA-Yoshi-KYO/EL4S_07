@@ -15,9 +15,6 @@ function shuffle(list) {
   return a;
 }
 
-// 表情の段階。画面の絵もこの番号で切り替わる
-const MOOD = { meh: 0, smile: 1, happy: 2, warning: 3, angry: 4 };
-
 class Game {
   // emit(event, data) は部屋の全員に送る関数
   constructor(code, emit) {
@@ -38,10 +35,11 @@ class Game {
     this.counting = false; // 全員準備OKのカウントダウン中か
     this.price = 0;
     this.leaderId = null;
+    this.runnerUp = null;  // 次点 { id, price }
     this.startAt = 0;
     this.endAt = 0;
     this.result = null;
-    this.history = [];
+    this.deals = []; // 支払いの記録（最後の発表に使う）
     this.final = null;
   }
 
@@ -127,10 +125,15 @@ class Game {
   }
 
   // ---------- 進行 ----------
-  after(sec, fn) {
+  after(sec, fn, graceSec = 0) {
     clearTimeout(this.timer);
     this.endAt = Date.now() + sec * 1000;
-    this.timer = setTimeout(fn, sec * 1000);
+    this.timer = setTimeout(fn, (sec + graceSec) * 1000);
+  }
+
+  // 競りの締め切り。ぎりぎりの入札が通信の遅れで無効にならないよう、少しだけ待ってから締める
+  closeAfter(sec) {
+    this.after(sec, () => this.finishRound(), config.lateGraceSec);
   }
 
   start() {
@@ -153,12 +156,13 @@ class Game {
     this.phase = 'bidding';
     this.price = 0;
     this.leaderId = null;
+    this.runnerUp = null;
     this.result = null;
     const [low, high] = this.marketRange;
     this.market = low + Math.floor(Math.random() * ((high - low) / config.marketStep + 1)) * config.marketStep;
     this.startAt = Date.now();
     for (const p of this.players) if (p.isCpu) this.planCpu(p);
-    this.after(config.bidSec, () => this.finishRound());
+    this.closeAfter(config.bidSec);
     clearInterval(this.cpuTimer);
     this.cpuTimer = setInterval(() => this.tickCpu(), config.cpuTickSec * 1000);
     this.sync();
@@ -169,12 +173,13 @@ class Game {
   }
 
   tickCpu() {
+    if (Date.now() >= this.endAt) return; // 締め切り後の猶予は人間の入札のためのもの
     for (const player of shuffle(this.players.filter((p) => p.isCpu && p.id !== this.leaderId))) {
       const now = Date.now();
       const step = cpu.decideStep({
         player,
         price: this.price,
-        danger: this.mood() === MOOD.warning,
+        mother: this.mother(),
         elapsedSec: (now - this.startAt) / 1000,
         remainingSec: (this.endAt - now) / 1000,
       });
@@ -187,7 +192,7 @@ class Game {
     const now = Date.now();
     const player = this.player(playerId);
     if (!player || !config.bidSteps.includes(step)) return { ok: false, reason: 'invalid' };
-    if (this.phase !== 'bidding' || now >= this.endAt) return { ok: false, reason: 'closed' };
+    if (this.phase !== 'bidding') return { ok: false, reason: 'closed' };
     if (this.leaderId === playerId) return { ok: false, reason: 'leading' };
     if (now - player.lastBidAt < config.bidCooldownSec * 1000) return { ok: false, reason: 'cooldown' };
     player.lastBidAt = now;
@@ -195,22 +200,23 @@ class Game {
     const price = this.price + step;
     if (price > player.money) return { ok: false, reason: 'money' };
 
-    const warned = this.mood() === MOOD.warning; // この入札の前から、母親の顔に影が差していたか
+    const warned = this.mother() === 'shadow'; // この入札の前から、母親の顔に影が差していたか
+    this.runnerUp = this.leaderId ? { id: this.leaderId, price: this.price } : null;
     this.price = price;
     this.leaderId = playerId;
 
-    const danger = this.mood() === MOOD.warning;
     // 予兆なしにいきなり怒ることはない。影が差しているのにさらに入札したときだけ抽選する
     const scolded = warned && Math.random() < this.scoldChance(price);
     let extended = false;
     if (!scolded && this.endAt - now <= config.extendWithinSec * 1000) {
-      const newEnd = Math.min(this.endAt + config.extendSec * 1000, this.startAt + config.maxBidSec * 1000);
+      const newEnd = Math.min(Math.max(this.endAt, now) + config.extendSec * 1000, this.startAt + config.maxBidSec * 1000);
       if (newEnd > this.endAt) {
         extended = true;
-        this.after((newEnd - now) / 1000, () => this.finishRound());
+        this.closeAfter((newEnd - now) / 1000);
       }
     }
-    const line = danger ? pick(config.dangerLines) : player.line;
+    const mother = this.mother();
+    const line = mother === 'shadow' ? pick(config.shadowLines) : mother === 'glare' ? pick(config.glareLines) : player.line;
     this.emit('bid', { playerId, price, extended, line: line.replace('{price}', price.toLocaleString('ja-JP')) });
     if (scolded) this.finishRound(true); // 母親が怒ったら、残り時間に関係なくその場で終了
     else this.sync();
@@ -218,24 +224,29 @@ class Game {
   }
 
   scoldChance(price) {
-    const over = price - this.market * config.scoldLine;
+    const over = price - this.market * config.shadowLine;
     if (over <= 0) return 0;
     return Math.min(1, Math.max(0, config.scoldChance({ over, price, market: this.market })));
   }
 
-  mood() {
-    if (this.result && this.result.scolded) return MOOD.angry;
-    const [smile, happy] = config.personalities[this.child.personality].smileAt;
+  // 母親の表情。smile → glare → shadow → angry
+  mother() {
+    if (this.result) return this.result.scolded ? 'angry' : 'smile';
     const ratio = this.price / this.market;
-    if (!this.result && ratio > config.warnLine) return MOOD.warning; // 無事に終われば母親は落ち着く
-    return ratio >= happy ? MOOD.happy : ratio >= smile ? MOOD.smile : MOOD.meh;
+    return ratio > config.shadowLine ? 'shadow' : ratio > config.glareLine ? 'glare' : 'smile';
   }
 
-  // 怒りそうな度合い（0:なし、1〜3）
-  tension() {
-    if (this.mood() !== MOOD.warning) return 0;
-    const chance = this.scoldChance(this.price);
-    return chance === 0 ? 1 : chance < 0.2 ? 2 : 3;
+  motherLine() {
+    const lines = { glare: config.motherGlareLines, shadow: config.motherShadowLines }[this.mother()];
+    return lines ? lines[Math.floor(this.price / 100) % lines.length] : '';
+  }
+
+  // 子どもの表情。0:いまいち 1:少し笑顔 2:笑顔 3:おびえる
+  mood() {
+    if (['shadow', 'angry'].includes(this.mother())) return 3;
+    const [smile, happy] = config.personalities[this.child.personality].smileAt;
+    const ratio = this.price / this.market;
+    return ratio >= happy ? 2 : ratio >= smile ? 1 : 0;
   }
 
   fullAffection() {
@@ -246,20 +257,29 @@ class Game {
   finishRound(scolded = false) {
     clearInterval(this.cpuTimer);
     const child = this.child;
-    const winner = this.player(this.leaderId) || null;
     const full = this.fullAffection();
-    const gained = winner ? round1(full * (scolded ? config.scoldPenalty : 1)) : 0;
-    if (winner) {
-      winner.money -= this.price;
-      winner.affection = round1(winner.affection + gained);
-    }
-    this.result = { childName: child.name, winnerId: this.leaderId, winnerName: winner && winner.name, price: this.price, scolded, full, gained };
-    this.history.push(this.result);
+    const pay = (id, price, gained) => {
+      const p = this.player(id);
+      p.money -= price;
+      p.affection = round1(p.affection + gained);
+      const deal = { childName: child.name, id, name: p.name, price, gained };
+      this.deals.push(deal);
+      this.log(`${head} | ${this.describe(p)} | ${yen(price)}（相場×${round1(price / this.market)}） | なつき度+${gained} | 残金${yen(p.money)}`);
+      return deal;
+    };
+    const head = `R${this.roundIndex + 1}/${this.children.length} ${child.name}(${child.age}・${child.personality}) 相場${yen(this.market)} | 怒られた: ${scolded ? 'はい' : 'いいえ'}`;
 
-    const head = `R${this.roundIndex + 1}/${this.children.length} ${child.name}(${child.age}・${child.personality}) 相場${yen(this.market)}`;
-    this.log(winner
-      ? `${head} | 落札: ${this.describe(winner)} | ${yen(this.price)}（相場×${round1(this.price / this.market)}） | 怒られた: ${scolded ? 'はい' : 'いいえ'}（この入札での確率${Math.round(this.scoldChance(this.price) * 100)}%） | なつき度+${gained} | 残金${yen(winner.money)}`
-      : `${head} | 落札: なし`);
+    let winner = null; // 子どもを獲得した人
+    let loser = null;  // 母親を怒らせた人
+    if (scolded) {
+      loser = pay(this.leaderId, this.price, round1(full * config.scoldPenalty));
+      if (config.runnerUpWins && this.runnerUp) winner = pay(this.runnerUp.id, this.runnerUp.price, full);
+    } else if (this.leaderId) {
+      winner = pay(this.leaderId, this.price, full);
+    } else {
+      this.log(`${head} | 落札: なし`);
+    }
+    this.result = { childName: child.name, scolded, winner, loser };
 
     this.phase = 'result';
     const last = this.roundIndex >= this.children.length - 1;
@@ -273,8 +293,7 @@ class Game {
       .sort((a, b) => b.score - a.score);
     for (const r of ranking) r.rank = ranking.findIndex((x) => x.score === r.score) + 1; // 同点は同順位
 
-    const sold = this.history.filter((h) => h.winnerId);
-    const best = (key) => sold.reduce((top, h) => (!top || h[key] > top[key] ? h : top), null);
+    const best = (key) => this.deals.reduce((top, d) => (d[key] > (top ? top[key] : 0) ? d : top), null);
     this.final = { ranking, mostAttached: best('gained'), mostExpensive: best('price') };
     this.phase = 'finished';
     this.log(`最終結果: ${ranking.map((r) => `${r.rank}位 ${r.name} ${r.score}点（なつき${r.affection}/残金${yen(r.money)}）`).join(' / ')}`);
@@ -306,8 +325,8 @@ class Game {
         group: c.group, groupLabel: config.ageGroups[c.group].label,
         marketRange: this.marketRange, // 本当の相場は送らない
         mood: this.mood(),
-        tension: this.tension(),
-        motherLine: config.motherLines[this.tension() - 1] || '',
+        mother: this.mother(),
+        motherLine: this.motherLine(),
         affection: config.showAffection ? this.fullAffection() : null,
       },
       players: this.players.map((p) => ({

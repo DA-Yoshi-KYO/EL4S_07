@@ -190,14 +190,17 @@ function renderGame() {
     if (child.mood > 0) replay(family, 'react');
     if (phase === 'bidding') onMoodUp(child.mood);
   }
-  family.dataset.tension = child.tension;
-  $('game').dataset.tension = child.tension;
+  family.dataset.mother = child.mother;
+  $('game').dataset.mother = child.mother;
   $('motherSay').hidden = !child.motherLine;
   $('motherSay').textContent = child.motherLine;
-  if (child.tension > lastTension) rumble();
-  lastTension = child.tension;
-  const MOODS = ['いまいちな顔', '少し笑顔', '笑顔', 'おびえている。母親が怒りそう', 'おびえている。母親が怒った'];
-  family.setAttribute('aria-label', `${child.name}：${MOODS[child.mood]}`);
+  if (child.mother !== lastMother) {
+    if (child.mother === 'glare') beep([392, 370], 'sine', 0.12);
+    if (child.mother === 'shadow') rumble();
+  }
+  lastMother = child.mother;
+  const MOODS = ['いまいちな顔', '少し笑顔', '笑顔', 'おびえた顔'];
+  family.setAttribute('aria-label', `${child.name}：${MOODS[child.mood]}、母親：${{ smile: '笑顔', glare: '真顔で睨んでいる', shadow: '顔に影が差している', angry: '激怒' }[child.mother]}`);
   $('kidName').textContent = `${child.name}（${child.age}）`;
   const [low, high] = child.marketRange;
   const tags = [child.personality, `相場 ${low.toLocaleString('ja-JP')}〜${yen(high)}`];
@@ -207,7 +210,7 @@ function renderGame() {
 
   const leader = state.players.find((p) => p.id === state.leaderId);
   showPrice(price);
-  $('leader').textContent = leader ? `${leader.emoji} ${leader.name}${leader.id === myId ? '（あなた）' : ''}が最高額！` : 'まだ誰も出していません';
+  $('leader').textContent = leader ? `${leader.emoji} ${leader.name}${leader.id === myId ? '（あなた）' : ''}が${child.mother === 'angry' ? '怒らせた！' : '最高額！'}` : 'まだ誰も出していません';
 
   renderPlayers();
   renderButtons();
@@ -218,7 +221,7 @@ function renderGame() {
 }
 
 // ---------- 演出 ----------
-let lastTension = 0;
+let lastMother = 'smile';
 let shownPrice = 0;
 let priceTimer;
 function showPrice(price) {
@@ -305,22 +308,35 @@ function renderButtons() {
 
 function renderResult() {
   const r = state.result;
-  const mine = r.winnerId === myId;
   const card = $('resultCard');
   card.className = r.scolded ? 'scolded' : '';
-  if (!r.winnerId) {
+  if (!r.winner && !r.loser) {
     card.replaceChildren(el('div', 'big', '🍃'), el('div', 'title', '誰もあげなかった…'), el('div', '', `${r.childName}はしょんぼり帰っていった`));
     beep([330, 260, 200]);
     return;
   }
-  const winner = state.players.find((p) => p.id === r.winnerId);
-  card.replaceChildren(
-    el('div', 'stamp', '落札'),
-    el('div', 'big', r.scolded ? '😠💢' : '🧧🥰'),
-    el('div', 'title', r.scolded ? '「多すぎます！」' : `${r.childName}がなついた！`),
-    el('div', '', `${winner.emoji} ${r.winnerName}${mine ? '（あなた）' : ''}が ${yen(r.price)} で落札`),
-    el('div', 'title', r.scolded ? `なつき度 ♥${r.full} → ♥${r.gained}` : `なつき度 ♥+${r.gained}`),
-  );
+  const who = (d) => `${state.players.find((p) => p.id === d.id).emoji} ${d.name}${d.id === myId ? '（あなた）' : ''}`;
+  const mine = !!r.winner && r.winner.id === myId;
+  if (r.scolded) {
+    const deal = (title, text) => {
+      const box = el('div', 'deal', title);
+      box.append(el('b', '', text));
+      return box;
+    };
+    card.replaceChildren(
+      el('div', 'title', '😠💢「多すぎます！」'),
+      deal(`怒らせた ${who(r.loser)}`, `−${yen(r.loser.price)}、なつき度 ♥+${r.loser.gained}`),
+      ...(r.winner ? [deal(`次点の ${who(r.winner)} が獲得！`, `−${yen(r.winner.price)}、なつき度 ♥+${r.winner.gained}`)] : []),
+    );
+  } else {
+    card.replaceChildren(
+      el('div', 'stamp', '落札'),
+      el('div', 'big', '🧧🥰'),
+      el('div', 'title', `${r.childName}がなついた！`),
+      el('div', '', `${who(r.winner)}が ${yen(r.winner.price)} で落札`),
+      el('div', 'title', `なつき度 ♥+${r.winner.gained}`),
+    );
+  }
   if (r.scolded) {
     FX.flash('#e02020');
     FX.shake();
@@ -360,8 +376,8 @@ function renderFinal() {
     return d;
   };
   $('awards').replaceChildren(
-    award('🥰 一番なついた子', mostAttached ? `${mostAttached.childName} → ${mostAttached.winnerName}（♥${mostAttached.gained}）` : 'なし'),
-    award('💸 一番高くついた子', mostExpensive ? `${mostExpensive.childName}（${mostExpensive.winnerName}が${yen(mostExpensive.price)}）` : 'なし'),
+    award('🥰 一番なついた子', mostAttached ? `${mostAttached.childName} → ${mostAttached.name}（♥${mostAttached.gained}）` : 'なし'),
+    award('💸 一番高くついた子', mostExpensive ? `${mostExpensive.childName}（${mostExpensive.name}が${yen(mostExpensive.price)}）` : 'なし'),
   );
 }
 

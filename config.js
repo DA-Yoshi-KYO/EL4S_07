@@ -13,12 +13,13 @@ module.exports = {
   bidSec: 15,           // 競りの制限時間
   extendWithinSec: 3,   // 残りがこの秒数以内のときに入札が入ると延長（タイマーが赤くなるのも同じ秒数）
   extendSec: 3,         // 1回の延長で足される秒数
-  maxBidSec: 30,        // 延長込みの上限
+  maxBidSec: Infinity,  // 延長込みの上限（Infinity なら上限なし。30 などにすると、そこで延長が止まる）
+  lateGraceSec: 0.5,    // 通信の遅れ対策。締め切り後でも、この秒数以内に届いた入札は受け付けて延長する
   resultSec: 5,         // 結果演出の長さ
   bidCooldownSec: 0.3,  // 同じ人の入札を受け付ける間隔
 
   // ---------- お金 ----------
-  startMoney: 30000,
+  startMoney: 15000,
   bidSteps: [100, 500, 1000, 3000], // 入札ボタンの刻み（小さい順）
 
   // ---------- 年齢区分と相場 ----------
@@ -35,7 +36,7 @@ module.exports = {
   // ---------- 性格 ----------
   // multiplier : なつき度の補正
   // smileAt    : 表情の変わりやすさ。本当の相場の何倍で [少し笑顔, 笑顔] になるか（小さいほど笑いやすい）
-  //              母親の顔が暗くなるのは性格に関係なく、下の warnLine を超えたとき
+  //              母親の表情は性格に関係なく、下の glareLine と shadowLine で変わる
   personalities: {
     '素直':       { multiplier: 1.2, smileAt: [0.3, 0.8] },
     'ちゃっかり': { multiplier: 1.0, smileAt: [0.7, 1.2] },
@@ -46,18 +47,22 @@ module.exports = {
   showAffection: true,
 
   // ---------- 親に怒られるルール ----------
-  // 母親の顔に影が差しているのにさらに入札すると抽選し、怒られたらその場で競り終了。
-  // その額を出した人が落札し、なつき度が減る
-  warnLine: 1.7,           // 本当の相場の何倍を超えたら、母親の顔に影が差すか（怒りそうな予兆）
-  scoldLine: 2,            // 本当の相場の何倍を超えたら、怒られる可能性が出るか
-  scoldPenalty: 0.5,       // 怒られたときになつき度に掛かる倍率
-  // 入札1回ごとの怒られる確率（0〜1）。over = 怒られラインを超えた金額。over が 0 以下なら必ず 0 になる
-  scoldChance: ({ over, market }) => Math.min(0.9, 0.1 + 0.4 * (over / market)),
+  // 母親の表情：笑顔 → 睨み（まだ怒られない）→ 黒い影（ここからの入札は危険）→ 激怒
+  // 影が差しているのにさらに入札すると抽選し、怒られたらその場で競り終了。
+  // 怒らせた人はお金だけ払い、子どもは次点の人が「自分の入札額」を払って獲得する
+  glareLine: 1.4,          // 本当の相場の何倍を超えたら、母親が真顔で睨むか
+  shadowLine: 1.8,         // 本当の相場の何倍を超えたら、母親の顔に影が差すか
+  scoldPenalty: 0,         // 怒らせた人がもらえるなつき度の倍率（0 なら何ももらえない）
+  runnerUpWins: true,      // 怒られたとき、次点の人が子どもを獲得するか
+  // 影が差してからの、入札1回ごとの怒られる確率（0〜1）。over = shadowLine を超えた金額
+  scoldChance: ({ over, market }) => Math.min(0.9, 0.12 + 0.4 * (over / market)),
 
-  // 母親が怒りそうなときのセリフ（入札した人はこの中からランダムに言う）
-  dangerLines: ['あ、あと少し…{price}円！', '（まだ怒ってない…）{price}円！', 'ひ、引けるか！{price}円！', '{price}円…セーフだよね？'],
-  // 母親のつぶやき。怒られる危険が高まるほど後ろのセリフになる
-  motherLines: ['…ねえ、ちょっと？', 'いくら出す気なの…？', 'ゴゴゴゴゴ…'],
+  // 入札した人のセリフ（母親の表情ごと。この中からランダム）
+  glareLines: ['まだまだ！{price}円！', '余裕余裕、{price}円！', 'お正月だし{price}円！'],
+  shadowLines: ['あ、あと少し…{price}円！', 'ひ、引けるか！{price}円！', '{price}円…セーフだよね？'],
+  // 母親のつぶやき（睨みのときは「まだいける」と思わせる）
+  motherGlareLines: ['ふーん…', 'まあ、お正月だしね', 'あら、太っ腹ね'],
+  motherShadowLines: ['ゴゴゴゴゴ…'],
 
   // ---------- スコア計算 ----------
   // 落札でもらえるなつき度
@@ -110,10 +115,11 @@ module.exports = {
   // ratePerSec   : 普段の1秒あたりの入札確率
   // lateRatePerSec : 終了間際（残り lateWithinSec 秒以内）の1秒あたりの入札確率
   // stepWeights  : bidSteps それぞれの選びやすさ
-  // dangerRatePerSec : 母親が怒りそうなときの1秒あたりの入札確率。このときは limit を無視し、一番小さい刻みで張り合う
+  // glareRatePerSec / shadowRatePerSec : 母親が睨んでいる／影が差しているときの1秒あたりの入札確率。
+  //                このときは limit を無視し、一番小さい刻みで張り合う
   cpuTypes: {
-    generous: { label: '太っ腹', limit: [1.5, 2.3],  budgetFactor: 3.5, startSec: 1.5, activeWithinSec: 99, ratePerSec: 0.35, lateWithinSec: 3, lateRatePerSec: 0.7, stepWeights: [0, 1, 3, 3], dangerRatePerSec: 0.55 },
-    steady:   { label: '堅実',   limit: [0.8, 1.3],  budgetFactor: 2.5, startSec: 2.5, activeWithinSec: 99, ratePerSec: 0.2,  lateWithinSec: 3, lateRatePerSec: 0.6, stepWeights: [1, 4, 3, 0.5], dangerRatePerSec: 0.08 },
-    stingy:   { label: 'ケチ',   limit: [0.6, 1.6],  budgetFactor: 2,   startSec: 0,   activeWithinSec: 3,  ratePerSec: 0,    lateWithinSec: 3, lateRatePerSec: 0.9, stepWeights: [2, 2, 0, 0], dangerRatePerSec: 0.25 },
+    generous: { label: '太っ腹', limit: [1.5, 2.3],  budgetFactor: 3.5, startSec: 1.5, activeWithinSec: 99, ratePerSec: 0.35, lateWithinSec: 3, lateRatePerSec: 0.7, stepWeights: [0, 1, 3, 3], glareRatePerSec: 0.55, shadowRatePerSec: 0.35 },
+    steady:   { label: '堅実',   limit: [0.8, 1.3],  budgetFactor: 2.5, startSec: 2.5, activeWithinSec: 99, ratePerSec: 0.2,  lateWithinSec: 3, lateRatePerSec: 0.6, stepWeights: [1, 4, 3, 0.5], glareRatePerSec: 0.12, shadowRatePerSec: 0.03 },
+    stingy:   { label: 'ケチ',   limit: [0.6, 1.6],  budgetFactor: 2,   startSec: 0,   activeWithinSec: 3,  ratePerSec: 0,    lateWithinSec: 3, lateRatePerSec: 0.9, stepWeights: [2, 2, 0, 0], glareRatePerSec: 0.3, shadowRatePerSec: 0.15 },
   },
 };

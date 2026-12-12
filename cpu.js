@@ -13,14 +13,14 @@ function planLimit(player, [low, high], roundsLeft) {
 }
 
 // いま入札するなら上乗せ額、しないなら 0 を返す
-function decideStep({ player, price, danger, elapsedSec, remainingSec }) {
+function decideStep({ player, price, mother, elapsedSec, remainingSec }) {
   const type = config.cpuTypes[player.cpuType];
   if (elapsedSec < type.startSec || remainingSec > type.activeWithinSec) return 0;
 
-  const rate = danger ? type.dangerRatePerSec : remainingSec <= type.lateWithinSec ? type.lateRatePerSec : type.ratePerSec;
+  const rate = mother === 'shadow' ? type.shadowRatePerSec : mother === 'glare' ? type.glareRatePerSec : remainingSec <= type.lateWithinSec ? type.lateRatePerSec : type.ratePerSec;
   if (Math.random() >= 1 - Math.pow(1 - rate, config.cpuTickSec)) return 0;
 
-  if (danger) return price + config.bidSteps[0] <= player.plan.budget ? config.bidSteps[0] : 0;
+  if (mother !== 'smile') return price + config.bidSteps[0] <= player.plan.budget ? config.bidSteps[0] : 0;
 
   const limit = Math.min(player.plan.appetite, player.plan.budget);
   const options = config.bidSteps
