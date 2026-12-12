@@ -9,14 +9,20 @@ const FX = (() => {
   let running = false;
   let last = 0;
 
-  function resize() {
+  // 毎コマ、全体を消してから拡大率を設定し直す。
+  // 拡大率の設定はブラウザの都合で途中で失われることがあり、頼りきると消し残しが出る
+  function clear() {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = innerWidth * ratio;
-    canvas.height = innerHeight * ratio;
+    const width = Math.round(innerWidth * ratio);
+    const height = Math.round(innerHeight * ratio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, width, height);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
-  addEventListener('resize', resize);
-  resize();
 
   function add(list) {
     if (calm.matches || document.hidden) return;
@@ -31,7 +37,7 @@ const FX = (() => {
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    clear();
     parts = parts.filter((p) => (p.age += dt) < p.life);
     for (const p of parts) {
       if (p.age < 0) continue; // 時間差で出す粒

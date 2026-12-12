@@ -28,7 +28,14 @@ function newCode() {
   return code;
 }
 
-const cleanName = (name) => Array.from(String(name ?? '').trim()).slice(0, 8).join('') || '親戚';
+// 名前を整える。改行などの制御文字や、表示を崩す見えない文字を取り除き、8文字に切る
+function cleanName(name) {
+  const text = (typeof name === 'string' ? name : '')
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim();
+  return Array.from(text).slice(0, 8).join('').trim() || '親戚';
+}
 
 io.on('connection', (socket) => {
   let game = null;
