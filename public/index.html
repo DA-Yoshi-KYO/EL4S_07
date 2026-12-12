@@ -30,8 +30,8 @@
     <button id="leave">部屋を出る</button>
     <ul class="howto">
       <li>子どもが出たら競り開始。一番高い額を出した人だけが払って、なつき度を獲得</li>
-      <li>本当の相場は秘密。子どもの表情が手がかり（性格で変わりやすさが違う）</li>
-      <li>あげすぎると母親が怒り、なつき度が減るかも</li>
+      <li>金額が上がると子どもは笑顔に（笑いやすさは性格で違う）</li>
+      <li>母親の顔に影が差したら危険信号。怒らせた人がその額で落札となり、なつき度は減ってしまう</li>
       <li>最終スコア＝なつき度の合計＋残金1,000円につき1点</li>
     </ul>
   </main>
@@ -44,9 +44,14 @@
       <button id="mute" aria-label="効果音の切り替え">🔊</button>
     </header>
     <div id="timer"><div id="timerFill"></div></div>
+    <div id="extend" aria-hidden="true">延長！</div>
 
     <section id="stage">
-      <svg id="family" viewBox="0 0 190 215" role="img" data-mood="0"></svg>
+      <!-- 和室（床の間・掛け軸・障子・畳・鏡餅） -->
+      <svg id="room" viewBox="0 0 375 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect x="-200" y="-400" width="775" height="600" fill="#e6d3a8"/><rect x="-200" y="18" width="775" height="9" fill="#6e4527"/><rect x="-60" y="27" width="186" height="160" fill="#cdb27c"/><rect x="-60" y="27" width="186" height="9" fill="#b5975f"/><rect x="-60" y="180" width="192" height="12" fill="#54331d"/><rect x="124" y="-400" width="10" height="592" fill="#7a4c2b"/><rect x="22" y="38" width="50" height="112" fill="#8c2f39"/><rect x="27" y="50" width="40" height="86" fill="#fdf8ea"/><rect x="16" y="36" width="62" height="5" fill="#3d2616"/><rect x="16" y="147" width="62" height="5" fill="#3d2616"/><text x="47" y="86" text-anchor="middle" font-size="27" font-weight="700" fill="#2c211c" font-family="serif">賀</text><text x="47" y="120" text-anchor="middle" font-size="27" font-weight="700" fill="#2c211c" font-family="serif">正</text><rect x="142" y="30" width="116" height="160" fill="#7a4c2b"/><rect x="148" y="36" width="104" height="122" fill="#fffdf2"/><rect x="148" y="162" width="104" height="24" fill="#b98a55"/><rect x="173" y="36" width="2" height="122" fill="#b08552"/><rect x="199" y="36" width="2" height="122" fill="#b08552"/><rect x="225" y="36" width="2" height="122" fill="#b08552"/><rect x="148" y="60.4" width="104" height="2" fill="#b08552"/><rect x="148" y="84.8" width="104" height="2" fill="#b08552"/><rect x="148" y="109.19999999999999" width="104" height="2" fill="#b08552"/><rect x="148" y="133.6" width="104" height="2" fill="#b08552"/><rect x="262" y="30" width="116" height="160" fill="#7a4c2b"/><rect x="268" y="36" width="104" height="122" fill="#fffdf2"/><rect x="268" y="162" width="104" height="24" fill="#b98a55"/><rect x="293" y="36" width="2" height="122" fill="#b08552"/><rect x="319" y="36" width="2" height="122" fill="#b08552"/><rect x="345" y="36" width="2" height="122" fill="#b08552"/><rect x="268" y="60.4" width="104" height="2" fill="#b08552"/><rect x="268" y="84.8" width="104" height="2" fill="#b08552"/><rect x="268" y="109.19999999999999" width="104" height="2" fill="#b08552"/><rect x="268" y="133.6" width="104" height="2" fill="#b08552"/><rect x="382" y="30" width="116" height="160" fill="#7a4c2b"/><rect x="388" y="36" width="104" height="122" fill="#fffdf2"/><rect x="388" y="162" width="104" height="24" fill="#b98a55"/><rect x="413" y="36" width="2" height="122" fill="#b08552"/><rect x="439" y="36" width="2" height="122" fill="#b08552"/><rect x="465" y="36" width="2" height="122" fill="#b08552"/><rect x="388" y="60.4" width="104" height="2" fill="#b08552"/><rect x="388" y="84.8" width="104" height="2" fill="#b08552"/><rect x="388" y="109.19999999999999" width="104" height="2" fill="#b08552"/><rect x="388" y="133.6" width="104" height="2" fill="#b08552"/><rect x="-200" y="192" width="775" height="300" fill="#b9c07a"/><path d="M-200 192H575V196H-200Z" fill="#8f9656"/><path d="M134 192L96 300H106L140 192ZM-40 192L-130 300H-118L-32 192ZM300 192L318 300H328L306 192Z" fill="#3f5a3c"/><g transform="translate(322 236)"><path d="M-22-14H22L17 6H-17Z" fill="#d9ab6c"/><rect x="-29" y="-20" width="58" height="7" fill="#e8c389"/><path d="M-26-19L0-6L26-19Z" fill="#fff"/><path d="M-26-19H-14L-20-9ZM26-19H14L20-9Z" fill="#d8343b"/><ellipse cy="-28" rx="23" ry="11" fill="#fffdf6"/><ellipse cy="-42" rx="16" ry="9" fill="#fffdf6"/><circle cy="-55" r="8" fill="#f08a24"/><path d="M0-62Q8-70 13-63Q6-58 0-62Z" fill="#3f8a45"/></g></svg>
+      <svg id="family" viewBox="0 0 190 215" preserveAspectRatio="xMidYMax meet" role="img" data-mood="0"></svg>
+      <div id="motherSay" hidden></div>
+      <div id="bigCount" aria-hidden="true"></div>
       <div id="kidInfo">
         <h2 id="kidName"></h2>
         <div id="kidTags"></div>
@@ -62,6 +67,8 @@
     <section id="players"></section>
     <section id="bidButtons"></section>
     <div id="resultCard" hidden></div>
+    <div id="gloom" aria-hidden="true"></div>
+    <div id="banner" aria-hidden="true"><b></b><span></span></div>
   </main>
 
   <!-- 最終結果 -->
@@ -73,9 +80,12 @@
     <button id="quit">トップに戻る</button>
   </main>
 
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="flash" aria-hidden="true"></div>
   <div id="toast" role="status"></div>
   <script src="/socket.io/socket.io.js"></script>
   <script src="characters.js"></script>
+  <script src="effects.js"></script>
   <script src="client.js"></script>
 </body>
 </html>

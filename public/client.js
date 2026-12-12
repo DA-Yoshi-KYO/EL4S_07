@@ -17,11 +17,7 @@ function el(tag, className, text) {
   return node;
 }
 
-function replay(node, className) {
-  node.classList.remove(className);
-  void node.offsetWidth;
-  node.classList.add(className);
-}
+const { replay } = FX;
 
 let toastTimer;
 function toast(text) {
@@ -108,13 +104,23 @@ socket.on('state', (next) => {
 socket.on('bid', ({ playerId, price, line, extended }) => {
   const bubble = document.querySelector(`.player[data-id="${playerId}"] .bubble`);
   if (bubble) {
+    for (const b of document.querySelectorAll('.bubble.show')) b.classList.remove('show'); // 吹き出しは最新の1つだけ
     bubble.textContent = line;
     replay(bubble, 'show');
   }
   replay($('price'), 'pop');
-  if (extended) replay($('timer'), 'flash');
+  const card = bubble && bubble.parentElement;
+  if (card) {
+    replay(card, 'bidding');
+    FX.coins(card, $('price'), Math.min(10, 3 + Math.floor((price - (state ? state.price : 0)) / 500)));
+  }
+  if (extended) {
+    replay($('timer'), 'flash');
+    replay($('extend'), 'show');
+  }
   const pitch = 440 + Math.min(600, price / 25);
   beep(extended ? [pitch, pitch * 1.25, pitch * 1.5] : [pitch, pitch * 1.25]);
+  beep([1976, 2637], 'sine', 0.06); // チャリン
 });
 
 socket.on('notice', toast);
@@ -127,7 +133,7 @@ socket.on('disconnect', () => {
   $('homeError').textContent = '接続が切れたため、部屋から抜けました。';
 });
 
-const REJECT = { outbid: '先を越された！', closed: '時間切れ！', money: 'お金が足りない！' };
+const REJECT = { outbid: '先を越された！', closed: '競りは終了！', money: 'お金が足りない！' };
 function bid(step) {
   cooldownUntil = performance.now() + state.rules.cooldownSec * 1000;
   setTimeout(renderButtons, state.rules.cooldownSec * 1000 + 10);
@@ -182,8 +188,15 @@ function renderGame() {
   if (family.dataset.mood !== String(child.mood)) {
     family.dataset.mood = child.mood;
     if (child.mood > 0) replay(family, 'react');
+    if (phase === 'bidding') onMoodUp(child.mood);
   }
-  const MOODS = ['いまいちな顔', '少し笑顔', '笑顔', '困り顔。母親が怒っている'];
+  family.dataset.tension = child.tension;
+  $('game').dataset.tension = child.tension;
+  $('motherSay').hidden = !child.motherLine;
+  $('motherSay').textContent = child.motherLine;
+  if (child.tension > lastTension) rumble();
+  lastTension = child.tension;
+  const MOODS = ['いまいちな顔', '少し笑顔', '笑顔', 'おびえている。母親が怒りそう', 'おびえている。母親が怒った'];
   family.setAttribute('aria-label', `${child.name}：${MOODS[child.mood]}`);
   $('kidName').textContent = `${child.name}（${child.age}）`;
   const [low, high] = child.marketRange;
@@ -193,7 +206,7 @@ function renderGame() {
   $('kidHint').textContent = `「${child.hint}」`;
 
   const leader = state.players.find((p) => p.id === state.leaderId);
-  $('price').textContent = yen(price);
+  showPrice(price);
   $('leader').textContent = leader ? `${leader.emoji} ${leader.name}${leader.id === myId ? '（あなた）' : ''}が最高額！` : 'まだ誰も出していません';
 
   renderPlayers();
@@ -201,7 +214,47 @@ function renderGame() {
 
   $('resultCard').hidden = phase !== 'result';
   if (phase === 'result' && changed) renderResult();
-  if (phase === 'bidding' && changed) beep([523, 659, 784]);
+  if (phase === 'bidding' && changed) startRoundFx();
+}
+
+// ---------- 演出 ----------
+let lastTension = 0;
+let shownPrice = 0;
+let priceTimer;
+function showPrice(price) {
+  clearInterval(priceTimer);
+  const from = shownPrice;
+  shownPrice = price;
+  if (price <= from || state.phase !== 'bidding') {
+    $('price').textContent = yen(price);
+    return;
+  }
+  let step = 0;
+  priceTimer = setInterval(() => { // 数字が駆け上がる
+    step++;
+    $('price').textContent = yen(step >= 6 ? price : Math.round((from + ((price - from) * step) / 6) / 100) * 100);
+    if (step >= 6) clearInterval(priceTimer);
+  }, 30);
+}
+
+function startRoundFx() {
+  const last = state.round === state.rounds;
+  FX.banner(`${state.child.name} 登場！`, last ? '最後のひとり！' : `第${state.round}回（${state.child.age}・${state.child.personality}）`, last ? 'last' : '');
+  replay($('family'), 'enter');
+  beep([523, 659, 784]);
+}
+
+function onMoodUp(mood) {
+  if (mood === 1) FX.sparkle($('family'), 8);
+  if (mood === 2) {
+    FX.sparkle($('family'), 22);
+    beep([1047, 1319, 1568], 'sine', 0.07);
+  }
+}
+
+function rumble() {
+  FX.shake();
+  beep([90, 70, 80, 60], 'sawtooth', 0.12);
 }
 
 function renderPlayers() {
@@ -246,7 +299,7 @@ function renderButtons() {
     const total = state.price + step;
     const b = box.children[i];
     b.disabled = blocked || total > me.money;
-    b.lastChild.textContent = state.phase !== 'bidding' ? '受付前' : total > me.money ? '財布が足りない' : leading ? 'あなたが最高額' : `${yen(total)}にする`;
+    b.lastChild.textContent = state.phase !== 'bidding' ? '—' : total > me.money ? 'お金不足' : leading ? '最高額！' : yen(total);
   });
 }
 
@@ -262,27 +315,45 @@ function renderResult() {
   }
   const winner = state.players.find((p) => p.id === r.winnerId);
   card.replaceChildren(
+    el('div', 'stamp', '落札'),
     el('div', 'big', r.scolded ? '😠💢' : '🧧🥰'),
     el('div', 'title', r.scolded ? '「多すぎます！」' : `${r.childName}がなついた！`),
     el('div', '', `${winner.emoji} ${r.winnerName}${mine ? '（あなた）' : ''}が ${yen(r.price)} で落札`),
-    el('div', 'title', `♥ +${r.gained}${r.scolded ? '（減らされた…）' : ''}`),
-    el('div', '', `本当の相場は ${yen(r.market)} でした`),
+    el('div', 'title', r.scolded ? `なつき度 ♥${r.full} → ♥${r.gained}` : `なつき度 ♥+${r.gained}`),
   );
+  if (r.scolded) {
+    FX.flash('#e02020');
+    FX.shake();
+    FX.banner('多すぎます！！', '母親の雷が落ちた', 'angry');
+    FX.rise($('family'), '💢', '#e02020', 14);
+    beep([70, 55, 45, 40], 'sawtooth', 0.22);
+  } else {
+    FX.flash('#fff6cf');
+    FX.rise($('family'), '♥', '#f0517a', 20);
+    if (mine) FX.confetti(70);
+  }
   beep(r.scolded ? [300, 220, 150] : [523, 659, 784, 1047], r.scolded ? 'sawtooth' : 'triangle', 0.13);
 }
 
 function renderFinal() {
-  if (lastPhaseKey !== 'finished') beep([523, 523, 784, 1047], 'triangle', 0.16);
+  if (lastPhaseKey === 'finished') return; // 誰かが抜けても発表演出をやり直さない
   lastPhaseKey = 'finished';
   show('final');
   const { ranking, mostAttached, mostExpensive } = state.final;
-  $('ranking').replaceChildren(...ranking.map((r) => {
+  $('ranking').replaceChildren(...ranking.map((r, i) => {
     const li = el('li', r.rank === 1 ? 'first' : '');
+    li.style.animationDelay = `${(ranking.length - 1 - i) * 0.6}s`; // 下の順位から発表
     const who = el('div', 'who', `${r.emoji} ${r.name}${r.id === myId ? '（あなた）' : ''}`);
     who.append(el('small', '', `なつき度 ${r.affection} ＋ 残金 ${yen(r.money)}`));
-    li.append(el('b', '', `${r.rank}位`), who, el('span', 'score', `${r.score}点`));
+    li.append(el('b', '', r.rank === 1 ? '👑 1位' : `${r.rank}位`), who, el('span', 'score', `${r.score}点`));
     return li;
   }));
+  beep([196, 196, 220, 220, 247, 262], 'triangle', 0.3);
+  setTimeout(() => {
+    if (lastPhaseKey !== 'finished') return;
+    FX.confetti(160);
+    beep([523, 659, 784, 1047, 1319], 'triangle', 0.14);
+  }, (ranking.length - 1) * 600 + 200);
   const award = (title, text) => {
     const d = el('div');
     d.append(el('b', '', title), el('span', '', text));
@@ -295,15 +366,32 @@ function renderFinal() {
 }
 
 // 残り時間バー
+let lastCount = 0;
 function tick() {
   if (state && !$('game').hidden) {
     const left = Math.max(0, localEnd - performance.now()) / 1000;
     const bidding = state.phase === 'bidding';
     $('timerFill').style.transform = `scaleX(${bidding ? Math.min(1, left / state.rules.bidSec) : 0})`;
     $('timer').classList.toggle('warn', bidding && left <= state.rules.warnSec);
+    const count = bidding && left <= state.rules.warnSec ? Math.ceil(left) : 0;
+    if (count !== lastCount) {
+      lastCount = count;
+      $('bigCount').textContent = count || '';
+      if (count) {
+        replay($('bigCount'), 'show');
+        beep([130, 98], 'sine', 0.12); // 鼓動
+      }
+    }
     $('timeLabel').textContent = bidding ? `残り ${Math.ceil(left)}秒` : '';
   }
-  if (state && state.counting) $('countdown').textContent = Math.ceil(Math.max(0, localEnd - performance.now()) / 1000);
+  if (state && state.counting) {
+    const n = String(Math.ceil(Math.max(0, localEnd - performance.now()) / 1000));
+    if ($('countdown').textContent !== n) {
+      $('countdown').textContent = n;
+      replay($('countdown'), 'pop');
+      beep([n <= 3 ? 880 : 440], 'triangle', 0.1);
+    }
+  }
   requestAnimationFrame(tick);
 }
 tick();

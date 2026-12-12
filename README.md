@@ -22,7 +22,7 @@ http://localhost:3000 を開きます。`npm run dev` なら、サーバー側�
 - `server.js` … 配信、通信、部屋の管理
 - `game.js` … 進行、タイマー、入札、勝敗判定
 - `cpu.js` … CPU親戚の思考
-- `public/` … 画面（表示と入力だけ）。子どもと母親のモデルは `characters.js`
+- `public/` … 画面（表示と入力だけ）。子どもと母親のモデルは `characters.js`、演出は `effects.js`
 - `render.yaml` … Renderの設定
 
 ## Renderで公開

@@ -19,11 +19,11 @@ module.exports = {
 
   // ---------- お金 ----------
   startMoney: 30000,
-  bidSteps: [500, 1000, 3000], // 入札ボタンの刻み（小さい順）
+  bidSteps: [100, 500, 1000, 3000], // 入札ボタンの刻み（小さい順）
 
   // ---------- 年齢区分と相場 ----------
   // 画面には「1,000〜3,000円くらい」とだけ出る。
-  // 本当の相場は、毎ラウンドこの範囲からランダムに決まり、結果発表まで秘密
+  // 本当の相場は、毎ラウンドこの範囲からランダムに決まり、画面には出ない（サーバーのログには出る）
   ageGroups: {
     preschool:  { label: '未就学', market: [500, 1500] },
     elementary: { label: '小学生', market: [1000, 3000] },
@@ -35,21 +35,29 @@ module.exports = {
   // ---------- 性格 ----------
   // multiplier : なつき度の補正
   // smileAt    : 表情の変わりやすさ。本当の相場の何倍で [少し笑顔, 笑顔] になるか（小さいほど笑いやすい）
-  //              母親が怒る顔になるのは性格に関係なく、下の scoldLine を超えたとき
+  //              母親の顔が暗くなるのは性格に関係なく、下の warnLine を超えたとき
   personalities: {
     '素直':       { multiplier: 1.2, smileAt: [0.3, 0.8] },
-    'ちゃっかり': { multiplier: 1.0, smileAt: [0.7, 1.3] },
-    'クール':     { multiplier: 0.8, smileAt: [1.2, 1.8] },
+    'ちゃっかり': { multiplier: 1.0, smileAt: [0.7, 1.2] },
+    'クール':     { multiplier: 0.8, smileAt: [1.0, 1.5] },
   },
 
   // もらえるなつき度を競り中に見せるか（false にすると性格とヒントから読む遊びになる）
   showAffection: true,
 
   // ---------- 親に怒られるルール ----------
-  scoldLine: 2,            // 本当の相場の何倍を超えたら怒られる可能性が出るか（母親の顔が変わる）
+  // 母親の顔に影が差しているのにさらに入札すると抽選し、怒られたらその場で競り終了。
+  // その額を出した人が落札し、なつき度が減る
+  warnLine: 1.7,           // 本当の相場の何倍を超えたら、母親の顔に影が差すか（怒りそうな予兆）
+  scoldLine: 2,            // 本当の相場の何倍を超えたら、怒られる可能性が出るか
   scoldPenalty: 0.5,       // 怒られたときになつき度に掛かる倍率
-  // 怒られる確率（0〜1）。over = 怒られラインを超えた金額。over が 0 以下なら必ず 0 になる
-  scoldChance: ({ over, market }) => Math.min(0.9, 0.2 + 0.5 * (over / market)),
+  // 入札1回ごとの怒られる確率（0〜1）。over = 怒られラインを超えた金額。over が 0 以下なら必ず 0 になる
+  scoldChance: ({ over, market }) => Math.min(0.9, 0.1 + 0.4 * (over / market)),
+
+  // 母親が怒りそうなときのセリフ（入札した人はこの中からランダムに言う）
+  dangerLines: ['あ、あと少し…{price}円！', '（まだ怒ってない…）{price}円！', 'ひ、引けるか！{price}円！', '{price}円…セーフだよね？'],
+  // 母親のつぶやき。怒られる危険が高まるほど後ろのセリフになる
+  motherLines: ['…ねえ、ちょっと？', 'いくら出す気なの…？', 'ゴゴゴゴゴ…'],
 
   // ---------- スコア計算 ----------
   // 落札でもらえるなつき度
@@ -102,9 +110,10 @@ module.exports = {
   // ratePerSec   : 普段の1秒あたりの入札確率
   // lateRatePerSec : 終了間際（残り lateWithinSec 秒以内）の1秒あたりの入札確率
   // stepWeights  : bidSteps それぞれの選びやすさ
+  // dangerRatePerSec : 母親が怒りそうなときの1秒あたりの入札確率。このときは limit を無視し、一番小さい刻みで張り合う
   cpuTypes: {
-    generous: { label: '太っ腹', limit: [1.5, 2.3],  budgetFactor: 3.5, startSec: 1.5, activeWithinSec: 99, ratePerSec: 0.35, lateWithinSec: 3, lateRatePerSec: 0.7, stepWeights: [1, 3, 3] },
-    steady:   { label: '堅実',   limit: [0.8, 1.3],  budgetFactor: 2.5, startSec: 2.5, activeWithinSec: 99, ratePerSec: 0.2,  lateWithinSec: 3, lateRatePerSec: 0.6, stepWeights: [4, 3, 0.5] },
-    stingy:   { label: 'ケチ',   limit: [0.6, 1.6],  budgetFactor: 2,   startSec: 0,   activeWithinSec: 3,  ratePerSec: 0,    lateWithinSec: 3, lateRatePerSec: 0.9, stepWeights: [1, 0, 0] },
+    generous: { label: '太っ腹', limit: [1.5, 2.3],  budgetFactor: 3.5, startSec: 1.5, activeWithinSec: 99, ratePerSec: 0.35, lateWithinSec: 3, lateRatePerSec: 0.7, stepWeights: [0, 1, 3, 3], dangerRatePerSec: 0.55 },
+    steady:   { label: '堅実',   limit: [0.8, 1.3],  budgetFactor: 2.5, startSec: 2.5, activeWithinSec: 99, ratePerSec: 0.2,  lateWithinSec: 3, lateRatePerSec: 0.6, stepWeights: [1, 4, 3, 0.5], dangerRatePerSec: 0.08 },
+    stingy:   { label: 'ケチ',   limit: [0.6, 1.6],  budgetFactor: 2,   startSec: 0,   activeWithinSec: 3,  ratePerSec: 0,    lateWithinSec: 3, lateRatePerSec: 0.9, stepWeights: [2, 2, 0, 0], dangerRatePerSec: 0.25 },
   },
 };

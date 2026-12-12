@@ -9,17 +9,20 @@ function planLimit(player, [low, high], roundsLeft) {
   const [min, max] = type.limit;
   const appetite = guess * (min + Math.random() * (max - min));
   const budget = roundsLeft <= 1 ? player.money : (player.money / roundsLeft) * type.budgetFactor;
-  return Math.min(appetite, budget, player.money);
+  return { appetite, budget: Math.min(budget, player.money) };
 }
 
 // いま入札するなら上乗せ額、しないなら 0 を返す
-function decideStep({ player, limit, price, elapsedSec, remainingSec }) {
+function decideStep({ player, price, danger, elapsedSec, remainingSec }) {
   const type = config.cpuTypes[player.cpuType];
   if (elapsedSec < type.startSec || remainingSec > type.activeWithinSec) return 0;
 
-  const rate = remainingSec <= type.lateWithinSec ? type.lateRatePerSec : type.ratePerSec;
+  const rate = danger ? type.dangerRatePerSec : remainingSec <= type.lateWithinSec ? type.lateRatePerSec : type.ratePerSec;
   if (Math.random() >= 1 - Math.pow(1 - rate, config.cpuTickSec)) return 0;
 
+  if (danger) return price + config.bidSteps[0] <= player.plan.budget ? config.bidSteps[0] : 0;
+
+  const limit = Math.min(player.plan.appetite, player.plan.budget);
   const options = config.bidSteps
     .map((step, i) => ({ step, weight: type.stepWeights[i] || 0 }))
     .filter((o) => o.weight > 0 && price + o.step <= limit);
